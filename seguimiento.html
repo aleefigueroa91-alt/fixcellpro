@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seguimiento de Reparación - FIXCELL-PRO</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .font-display { font-family: 'Space Grotesk', sans-serif; }
+        
+        .glass { 
+            background: rgba(255, 255, 255, 0.95); 
+            backdrop-filter: blur(10px); 
+            border: 1px solid rgba(0,0,0,0.1);
+        }
+        
+        .timeline-line { 
+            position: absolute; 
+            left: 24px; 
+            top: 0; 
+            bottom: 0; 
+            width: 2px; 
+            background: #e2e8f0; 
+        }
+        
+        .step-active { background: #3b82f6; border-color: #3b82f6; color: white; box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.2); }
+        .step-completed { background: #10b981; border-color: #10b981; color: white; }
+        .step-pending { background: white; border-color: #cbd5e1; color: #64748b; }
+        
+        @keyframes slideUp { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-slide-up { animation: slideUp 0.6s ease-out; }
+        
+        .gradient-text {
+            background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .connection-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s ease;
+        }
+        .connection-status.online { background: rgba(16, 185, 129, 0.9); color: white; }
+        .connection-status.offline { background: rgba(239, 68, 68, 0.9); color: white; }
+        .connection-status.syncing { background: rgba(245, 158, 11, 0.9); color: white; }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-50 to-blue-50 min-h-screen text-slate-800">
+    
+    <!-- Indicador de estado -->
+    <div id="connection-status" class="connection-status offline">
+        <i class="fas fa-circle text-xs"></i>
+        <span>Cargando...</span>
+    </div>
+
+    <!-- Header -->
+    <header class="glass sticky top-0 z-50 border-b border-slate-200 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                    <i class="fas fa-mobile-alt text-xl text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-display font-bold text-xl">FIXCELL-PRO</h1>
+                    <p class="text-xs text-slate-500">Sistema de Servicio Técnico</p>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 py-12">
+        <!-- Search Section -->
+        <div id="search-section" class="max-w-2xl mx-auto text-center mb-16 animate-slide-up">
+            <h2 class="text-4xl md:text-5xl font-display font-bold mb-6 gradient-text">
+                Seguimiento de Reparación
+            </h2>
+            <p class="text-lg text-slate-600 mb-8">
+                Ingresa tu número de orden para conocer el estado actual de tu dispositivo.
+            </p>
+            
+            <div class="glass rounded-2xl p-2 shadow-xl">
+                <div class="flex gap-2">
+                    <div class="relative flex-1">
+                        <i class="fas fa-search absolute left-4 top-1/2 transform -translate-y-1/2 text-slate-400"></i>
+                        <input type="text" id="order-input" placeholder="Ej: ORD-2024-001" 
+                            class="w-full pl-12 pr-4 py-4 bg-transparent border-0 focus:ring-0 text-lg font-mono uppercase"
+                            onkeypress="if(event.key==='Enter')searchOrder()">
+                    </div>
+                    <button onclick="searchOrder()" class="px-8 py-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white rounded-xl font-bold transition-all">
+                        Buscar
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading State -->
+        <div id="loading-section" class="hidden max-w-xl mx-auto text-center py-16">
+            <div class="w-16 h-16 mx-auto mb-4 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
+            <p class="text-slate-500">Buscando información...</p>
+        </div>
+
+        <!-- Results Section -->
+        <div id="result-section" class="hidden animate-slide-up">
+            <button onclick="backToSearch()" class="mb-6 flex items-center gap-2 text-slate-500 hover:text-blue-600 transition-colors">
+                <i class="fas fa-arrow-left"></i>
+                Nueva búsqueda
+            </button>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Main Status Card -->
+                <div class="lg:col-span-2 space-y-6">
+                    <div class="glass rounded-3xl p-8 shadow-xl">
+                        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+                            <div>
+                                <p class="text-sm text-slate-500 mb-1">Orden de Trabajo</p>
+                                <h2 class="text-3xl font-display font-bold font-mono text-blue-600" id="result-order-id">-</h2>
+                                <p class="text-sm text-slate-400 mt-1" id="result-date">-</p>
+                            </div>
+                            <div id="status-badge" class="px-6 py-3 rounded-full text-lg font-bold bg-blue-100 text-blue-700 border-2 border-blue-500">
+                                <span id="status-text">Cargando...</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Progress Bar -->
+                        <div class="mb-8">
+                            <div class="flex justify-between text-sm font-medium text-slate-500 mb-2">
+                                <span>Progreso</span>
+                                <span id="progress-percent">0%</span>
+                            </div>
+                            <div class="h-3 bg-slate-200 rounded-full overflow-hidden">
+                                <div id="progress-bar" class="h-full bg-gradient-to-r from-blue-500 to-purple-600 transition-all duration-1000" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        
+                        <!-- Timeline -->
+                        <div class="relative pl-4" id="timeline-container">
+                            <div class="timeline-line"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- Device Info -->
+                    <div class="glass rounded-2xl p-6 shadow-lg">
+                        <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
+                            <i class="fas fa-mobile-alt text-purple-500"></i>
+                            Información del Equipo
+                        </h3>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="device-info"></div>
+                    </div>
+                </div>
+                
+                <!-- Sidebar -->
+                <div class="space-y-6">
+                    <!-- Payment Info -->
+                    <div class="glass rounded-2xl p-6 shadow-lg bg-gradient-to-br from-green-50 to-emerald-50 border-green-200">
+                        <h3 class="font-bold mb-4 flex items-center gap-2 text-green-800">
+                            <i class="fas fa-receipt"></i>
+                            Resumen de Pago
+                        </h3>
+                        <div class="space-y-2 text-sm" id="payment-info"></div>
+                    </div>
+                    
+                    <!-- Contact Card -->
+                    <div class="glass rounded-2xl p-6 shadow-lg">
+                        <h3 class="font-bold mb-4">¿Necesitas ayuda?</h3>
+                        <div class="space-y-3">
+                            <a href="#" id="contact-whatsapp" target="_blank" class="flex items-center gap-3 p-3 rounded-xl bg-green-50 text-green-700 hover:bg-green-100 transition-colors">
+                                <i class="fab fa-whatsapp text-2xl"></i>
+                                <div>
+                                    <p class="font-medium">WhatsApp</p>
+                                    <p class="text-xs opacity-80">Consulta rápida</p>
+                                </div>
+                            </a>
+                        </div>
+                    </div>
+
+                    <!-- QR de seguimiento -->
+                    <div class="glass rounded-2xl p-6 shadow-lg text-center">
+                        <h3 class="font-bold mb-4 text-sm">Escanea para seguimiento</h3>
+                        <div id="qrcode-container" class="flex justify-center"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Not Found Section -->
+        <div id="not-found" class="hidden max-w-xl mx-auto text-center py-16 animate-slide-up">
+            <div class="w-24 h-24 mx-auto mb-6 rounded-full bg-red-100 flex items-center justify-center">
+                <i class="fas fa-search text-4xl text-red-500"></i>
+            </div>
+            <h3 class="text-2xl font-bold mb-2">Orden no encontrada</h3>
+            <p class="text-slate-500 mb-6">Verifica el número de orden e intenta nuevamente.</p>
+            <button onclick="backToSearch()" class="px-6 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors">
+                Intentar de nuevo
+            </button>
+        </div>
+    </main>
+
+    <script>
+        // ==================== CONFIGURACIÓN ====================
+        const API_CONFIG = {
+            baseURL: 'https://api.jsonbin.io/v3/b',
+            binId: null,
+            isOnline: false
+        };
+
+        // Status configuration
+        const statusConfig = {
+            'recibido': { text: 'Recibido', color: 'blue', icon: 'clipboard-check', percent: 20 },
+            'diagnostico': { text: 'En Diagnóstico', color: 'yellow', icon: 'stethoscope', percent: 40 },
+            'reparacion': { text: 'En Reparación', color: 'purple', icon: 'tools', percent: 60 },
+            'espera': { text: 'Esperando Repuesto', color: 'orange', icon: 'box-open', percent: 50 },
+            'listo': { text: '¡Listo para entrega!', color: 'green', icon: 'check-circle', percent: 80 },
+            'entregado': { text: 'Entregado', color: 'gray', icon: 'hand-holding', percent: 100 }
+        };
+
+        let currentData = null;
+
+        // ==================== INICIALIZACIÓN ====================
+        window.addEventListener('load', async () => {
+            // Obtener bin ID de la URL
+            const params = new URLSearchParams(window.location.search);
+            const binId = params.get('bin');
+            const orderId = params.get('orden');
+            
+            if (binId) {
+                API_CONFIG.binId = binId;
+                updateConnectionStatus('syncing', 'Conectando...');
+                await loadDataFromCloud();
+            } else {
+                updateConnectionStatus('offline', 'Sin conexión a datos');
+            }
+            
+            // Si hay orden en URL, buscar automáticamente
+            if (orderId) {
+                document.getElementById('order-input').value = orderId;
+                searchOrder();
+            }
+        });
+
+        async function loadDataFromCloud() {
+            try {
+                // JSONBin.io permite lectura pública sin API key si el bin no es privado
+                const response = await fetch(`${API_CONFIG.baseURL}/${API_CONFIG.binId}/latest`);
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    currentData = data.record;
+                    API_CONFIG.isOnline = true;
+                    updateConnectionStatus('online', 'Conectado');
+                    return true;
+                } else {
+                    throw new Error('No se pudieron cargar los datos');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                updateConnectionStatus('offline', 'Error de conexión');
+                return false;
+            }
+        }
+
+        function updateConnectionStatus(status, message) {
+            const indicator = document.getElementById('connection-status');
+            indicator.className = `connection-status ${status}`;
+            let icon = status === 'online' ? 'fa-check-circle' : status === 'syncing' ? 'fa-sync fa-spin' : 'fa-exclamation-circle';
+            indicator.innerHTML = `<i class="fas ${icon} text-xs"></i><span>${message}</span>`;
+        }
+
+        // ==================== BÚSQUEDA ====================
+        async function searchOrder() {
+            const input = document.getElementById('order-input').value.trim().toUpperCase();
+            if (!input) {
+                alert('Por favor ingresa un número de orden');
+                return;
+            }
+
+            document.getElementById('search-section').classList.add('hidden');
+            document.getElementById('loading-section').classList.remove('hidden');
+            document.getElementById('result-section').classList.add('hidden');
+            document.getElementById('not-found').classList.add('hidden');
+
+            // Si no tenemos datos, intentar cargar
+            if (!currentData && API_CONFIG.binId) {
+                await loadDataFromCloud();
+            }
+
+            setTimeout(() => {
+                document.getElementById('loading-section').classList.add('hidden');
+                
+                let order = null;
+                
+                if (currentData && currentData.orders) {
+                    order = currentData.orders.find(o => o.id.toUpperCase() === input);
+                }
+                
+                // Demo mode
+                if (!order && input === 'DEMO') {
+                    order = getDemoOrder();
+                }
+
+                if (order) {
+                    showOrderResult(order);
+                } else {
+                    document.getElementById('not-found').classList.remove('hidden');
+                }
+            }, 800);
+        }
+
+        function getDemoOrder() {
+            return {
+                id: 'ORD-2024-001',
+                date: new Date(Date.now() - 172800000).toISOString(),
+                client: { name: 'Juan Pérez', phone: '+56 9 8765 4321' },
+                device: { brand: 'iPhone', model: '13 Pro', color: 'Azul', imei: '351234567890123' },
+                service: { 
+                    status: 'reparacion',
+                    problem: 'Pantalla rota tras caída',
+                    technician: 'Carlos Técnico'
+                },
+                financial: { labor: 35000, total: 80000, advance: 40000, balance: 40000 },
+                history: [
+                    { date: new Date(Date.now() - 172800000).toISOString(), status: 'recibido', note: 'Equipo recibido' },
+                    { date: new Date(Date.now() - 86400000).toISOString(), status: 'diagnostico', note: 'Diagnóstico completado' },
+                    { date: new Date().toISOString(), status: 'reparacion', note: 'En proceso de reparación' }
+                ]
+            };
+        }
+
+        function showOrderResult(order) {
+            document.getElementById('result-section').classList.remove('hidden');
+            
+            // Info básica
+            document.getElementById('result-order-id').textContent = order.id;
+            document.getElementById('result-date').textContent = 'Ingresado: ' + new Date(order.date).toLocaleDateString('es-CL', {
+                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+            });
+
+            // Status
+            const status = statusConfig[order.service.status];
+            const badge = document.getElementById('status-badge');
+            const colorClasses = {
+                'blue': 'bg-blue-100 text-blue-700 border-blue-500',
+                'yellow': 'bg-yellow-100 text-yellow-700 border-yellow-500',
+                'purple': 'bg-purple-100 text-purple-700 border-purple-500',
+                'orange': 'bg-orange-100 text-orange-700 border-orange-500',
+                'green': 'bg-green-100 text-green-700 border-green-500',
+                'gray': 'bg-gray-100 text-gray-700 border-gray-500'
+            };
+            
+            badge.className = `px-6 py-3 rounded-full text-lg font-bold border-2 ${colorClasses[status.color]}`;
+            document.getElementById('status-text').innerHTML = `<i class="fas fa-${status.icon} mr-2"></i>${status.text}`;
+
+            // Progress
+            document.getElementById('progress-percent').textContent = status.percent + '%';
+            document.getElementById('progress-bar').style.width = status.percent + '%';
+
+            // Timeline
+            const steps = [
+                { id: 'recibido', label: 'Recibido', icon: 'clipboard-check' },
+                { id: 'diagnostico', label: 'Diagnóstico', icon: 'stethoscope' },
+                { id: 'reparacion', label: 'Reparación', icon: 'tools' },
+                { id: 'listo', label: 'Listo', icon: 'check-circle' },
+                { id: 'entregado', label: 'Entregado', icon: 'hand-holding' }
+            ];
+
+            const currentIndex = steps.findIndex(s => s.id === order.service.status);
+            const timelineContainer = document.getElementById('timeline-container');
+            
+            timelineContainer.innerHTML = '<div class="timeline-line"></div>' + steps.map((step, index) => {
+                let state = 'pending';
+                if (index < currentIndex) state = 'completed';
+                else if (index === currentIndex) state = 'active';
+                
+                const stepData = order.history?.find(h => h.status === step.id);
+                const date = stepData ? new Date(stepData.date).toLocaleDateString('es-CL') : '';
+                
+                return `
+                    <div class="relative flex items-start gap-4 mb-8 last:mb-0">
+                        <div class="w-12 h-12 rounded-full border-2 flex items-center justify-center z-10 transition-all duration-500 step-${state} shrink-0">
+                            <i class="fas fa-${step.icon} ${state === 'pending' ? 'text-lg' : 'text-xl'}"></i>
+                        </div>
+                        <div class="flex-1 pt-2">
+                            <h4 class="font-bold ${state === 'active' ? 'text-blue-600' : state === 'completed' ? 'text-green-600' : 'text-slate-400'}">
+                                ${step.label}
+                            </h4>
+                            ${date ? `<p class="text-xs font-medium text-slate-600">${date}</p>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // Device Info
+            document.getElementById('device-info').innerHTML = `
+                <div class="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                    <p class="text-xs text-slate-500 uppercase">Marca</p>
+                    <p class="font-semibold text-slate-800">${order.device.brand}</p>
+                </div>
+                <div class="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                    <p class="text-xs text-slate-500 uppercase">Modelo</p>
+                    <p class="font-semibold text-slate-800">${order.device.model}</p>
+                </div>
+                <div class="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                    <p class="text-xs text-slate-500 uppercase">Color</p>
+                    <p class="font-semibold text-slate-800">${order.device.color || 'N/A'}</p>
+                </div>
+                <div class="p-3 bg-slate-50 rounded-lg border border-slate-200">
+                    <p class="text-xs text-slate-500 uppercase">IMEI</p>
+                    <p class="font-semibold text-slate-800 font-mono text-xs">${order.device.imei || 'N/A'}</p>
+                </div>
+            `;
+
+            // Payment
+            document.getElementById('payment-info').innerHTML = `
+                <div class="flex justify-between py-2 border-b border-green-200">
+                    <span class="text-green-700">Total</span>
+                    <span class="font-bold text-green-800">$${order.financial.total.toLocaleString('es-CL')}</span>
+                </div>
+                <div class="flex justify-between py-2 text-sm">
+                    <span class="text-green-600">Abono</span>
+                    <span class="font-medium">$${order.financial.advance.toLocaleString('es-CL')}</span>
+                </div>
+                <div class="flex justify-between py-2 ${order.financial.balance > 0 ? 'text-orange-600' : 'text-green-600'} font-bold">
+                    <span>${order.financial.balance > 0 ? 'Saldo pendiente' : 'Pagado'}</span>
+                    <span>$${Math.abs(order.financial.balance).toLocaleString('es-CL')}</span>
+                </div>
+            `;
+
+            // Contact
+            const business = currentData?.business || { phone: '+56946954321' };
+            const message = `Hola, consulta sobre orden ${order.id}`;
+            document.getElementById('contact-whatsapp').href = `https://wa.me/${business.phone.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+
+            // QR
+            generateOrderQR(order.id);
+
+            // Update URL
+            const url = new URL(window.location.href);
+            url.searchParams.set('orden', order.id);
+            window.history.pushState({}, '', url);
+        }
+
+        function generateOrderQR(orderId) {
+            const container = document.getElementById('qrcode-container');
+            container.innerHTML = '';
+            
+            const currentUrl = window.location.href;
+            
+            new QRCode(container, {
+                text: currentUrl,
+                width: 128,
+                height: 128,
+                colorDark: '#000000',
+                colorLight: '#ffffff',
+                correctLevel: QRCode.CorrectLevel.M
+            });
+        }
+
+        function backToSearch() {
+            document.getElementById('search-section').classList.remove('hidden');
+            document.getElementById('result-section').classList.add('hidden');
+            document.getElementById('not-found').classList.add('hidden');
+            document.getElementById('order-input').value = '';
+            
+            const url = new URL(window.location.href);
+            url.searchParams.delete('orden');
+            window.history.pushState({}, '', url);
+        }
+    </script>
+</body>
+</html>
